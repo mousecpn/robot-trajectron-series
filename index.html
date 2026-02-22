@@ -1,0 +1,1525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Robot Trajectron — Probabilistic Shared Control</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- MathJax for formula rendering -->
+<script>
+  window.MathJax = {
+    tex: { inlineMath: [['$','$'],['\\(','\\)']] },
+    svg: { fontCache: 'global' }
+  };
+</script>
+<script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+<style>
+/* ===================== RESET ===================== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #ffffff;
+  --bg-soft: #f8fafc;
+  --bg-muted: #f1f5f9;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text: #0f172a;
+  --text-soft: #475569;
+  --text-muted: #94a3b8;
+  --blue: #2563eb;
+  --blue-light: #eff6ff;
+  --blue-dark: #1d4ed8;
+  --green: #16a34a;
+  --green-light: #f0fdf4;
+  --orange: #ea580c;
+  --orange-light: #fff7ed;
+  --gold: #d97706;
+  --nav-h: 60px;
+  --font: 'Manrope', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --shadow-sm: 0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04);
+  --shadow: 0 4px 16px rgba(0,0,0,.07);
+  --shadow-lg: 0 12px 40px rgba(0,0,0,.10);
+  --transition: 0.18s ease;
+}
+
+html { scroll-behavior: smooth; font-size: 16px; }
+body { font-family: var(--font); background: var(--bg); color: var(--text); line-height: 1.65; -webkit-font-smoothing: antialiased; }
+
+/* ===================== NAV ===================== */
+nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 200;
+  height: var(--nav-h);
+  background: rgba(255,255,255,0.95);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center;
+  padding: 0 1.5rem;
+  gap: 0.25rem;
+}
+
+.nav-brand {
+  font-size: 1rem; font-weight: 700; color: var(--text);
+  margin-right: auto; cursor: pointer; text-decoration: none;
+  display: flex; align-items: center; gap: 0.5rem;
+  white-space: nowrap;
+}
+.nav-brand-dot { width: 8px; height: 8px; background: var(--blue); border-radius: 50%; flex-shrink: 0; }
+
+.nav-links { display: flex; align-items: center; gap: 0.1rem; }
+
+.nav-btn {
+  font-family: var(--font); font-size: 0.82rem; font-weight: 500;
+  color: var(--text-soft); background: none; border: none;
+  padding: 0.4rem 0.8rem; border-radius: 6px;
+  cursor: pointer; transition: background var(--transition), color var(--transition);
+  white-space: nowrap;
+}
+.nav-btn:hover { background: var(--bg-muted); color: var(--text); }
+.nav-btn.active { background: var(--blue-light); color: var(--blue); font-weight: 600; }
+
+/* Dropdown */
+.nav-dropdown { position: relative; display: inline-flex; align-items: center; }
+
+.nav-dropdown-btn {
+  font-family: var(--font); font-size: 0.82rem; font-weight: 500;
+  color: var(--text-soft); background: none; border: none;
+  padding: 0.4rem 0.8rem; border-radius: 6px;
+  cursor: pointer; transition: background var(--transition), color var(--transition);
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  white-space: nowrap;
+}
+.nav-dropdown-btn:hover,
+.nav-dropdown:hover .nav-dropdown-btn { background: var(--bg-muted); color: var(--text); }
+.nav-dropdown-btn.active { background: var(--blue-light); color: var(--blue); font-weight: 600; }
+.nav-dropdown-btn.active .caret { border-top-color: var(--blue); }
+
+.caret {
+  width: 0; height: 0;
+  border-left: 3.5px solid transparent;
+  border-right: 3.5px solid transparent;
+  border-top: 4.5px solid var(--text-muted);
+  transition: transform var(--transition);
+}
+.nav-dropdown:hover .caret { transform: rotate(180deg); }
+
+.dropdown-menu {
+  position: absolute; top: calc(100% + 8px); left: 50%;
+  transform: translateX(-50%);
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-lg);
+  min-width: 200px; padding: 0.35rem;
+  display: none; z-index: 300;
+}
+.dropdown-menu::before {
+  content: ''; position: absolute; top: -5px; left: 50%;
+  transform: translateX(-50%) rotate(45deg);
+  width: 9px; height: 9px;
+  background: var(--bg);
+  border-left: 1px solid var(--border);
+  border-top: 1px solid var(--border);
+}
+.nav-dropdown:hover .dropdown-menu { display: block; animation: dropIn 0.15s ease; }
+
+@keyframes dropIn { from { opacity:0; transform: translateX(-50%) translateY(-4px); } to { opacity:1; transform: translateX(-50%) translateY(0); } }
+
+.dropdown-item {
+  display: flex; align-items: center; gap: 0.65rem;
+  width: 100%; font-family: var(--font); font-size: 0.83rem; font-weight: 500;
+  color: var(--text-soft); background: none; border: none;
+  padding: 0.55rem 0.85rem; border-radius: 6px;
+  cursor: pointer; text-align: left;
+  transition: background var(--transition), color var(--transition);
+}
+.dropdown-item:hover { background: var(--bg-muted); color: var(--text); }
+.dropdown-item.active { background: var(--blue-light); color: var(--blue); font-weight: 600; }
+
+.item-badge {
+  font-family: var(--font-mono); font-size: 0.62rem; font-weight: 500;
+  letter-spacing: 0.04em; padding: 0.15rem 0.45rem; border-radius: 4px; flex-shrink: 0;
+}
+.item-v1 .item-badge { background: var(--blue-light); color: var(--blue); }
+.item-v2 .item-badge { background: var(--green-light); color: var(--green); }
+.item-v3 .item-badge { background: var(--orange-light); color: var(--orange); }
+
+/* ===================== PAGE SYSTEM ===================== */
+.page { display: none; padding-top: var(--nav-h); }
+.page.active { display: block; animation: pageIn 0.25s ease; }
+@keyframes pageIn { from { opacity:0; transform: translateY(6px); } to { opacity:1; transform:translateY(0); } }
+
+/* ===================== LAYOUT ===================== */
+.container { max-width: 900px; margin: 0 auto; padding: 0 1.5rem; }
+.container-wide { max-width: 1100px; margin: 0 auto; padding: 0 1.5rem; }
+
+section { padding: 4rem 0; }
+section + section { border-top: 1px solid var(--border); }
+
+h1 { font-size: clamp(1.75rem, 3.5vw, 2.6rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; }
+h2 { font-size: clamp(1.35rem, 2.5vw, 1.75rem); font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; margin-bottom: 1rem; }
+h3 { font-size: 1rem; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 0.5rem; }
+p { color: var(--text-soft); margin-bottom: 0.9rem; font-size: 0.95rem; }
+p:last-child { margin-bottom: 0; }
+
+.eyebrow {
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em;
+  text-transform: uppercase; color: var(--blue);
+  margin-bottom: 0.6rem; display: block;
+}
+
+/* ===================== HERO (HOME) ===================== */
+.home-hero {
+  background: linear-gradient(160deg, #0f172a 0%, #1e3a5f 60%, #1a3550 100%);
+  padding: 6rem 0 5rem; position: relative; overflow: hidden;
+}
+.home-hero::before {
+  content: ''; position: absolute; inset: 0;
+  background: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.02'%3E%3Ccircle cx='30' cy='30' r='1'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+}
+.home-hero .container { position: relative; }
+.home-hero h1 { color: #fff; }
+.home-hero .hero-sub {
+  font-size: 1.05rem; color: rgba(255,255,255,0.65);
+  max-width: 640px; margin: 1.25rem 0 2rem; line-height: 1.7;
+}
+.hero-tags { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.5rem; }
+.hero-tag {
+  font-size: 0.78rem; font-weight: 500;
+  background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);
+  color: rgba(255,255,255,0.75); padding: 0.3rem 0.8rem; border-radius: 100px;
+}
+
+/* ===================== STATS ROW ===================== */
+.stats-row {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 1px; background: var(--border);
+  border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden;
+  margin-top: 2.5rem;
+}
+.stat-cell { background: var(--bg); padding: 1.35rem 1rem; text-align: center; }
+.stat-num { font-size: 1.8rem; font-weight: 800; color: var(--blue); letter-spacing: -0.04em; line-height: 1; }
+.stat-label { font-size: 0.76rem; color: var(--text-muted); margin-top: 0.3rem; font-weight: 500; }
+
+/* ===================== SERIES CARDS ===================== */
+.series-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem; margin-top: 2rem;
+}
+.series-card {
+  border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: 1.5rem; cursor: pointer; transition: all var(--transition);
+  background: var(--bg); position: relative; overflow: hidden;
+}
+.series-card::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  background: var(--card-color, var(--blue));
+}
+.series-card:hover { border-color: var(--card-color, var(--blue)); box-shadow: var(--shadow-lg); transform: translateY(-2px); }
+.card-v1 { --card-color: var(--blue); }
+.card-v2 { --card-color: var(--green); }
+.card-v3 { --card-color: var(--orange); }
+
+.version-badge {
+  font-family: var(--font-mono); font-size: 0.65rem; font-weight: 500;
+  letter-spacing: 0.06em; padding: 0.2rem 0.55rem; border-radius: 4px;
+  display: inline-block; margin-bottom: 0.85rem;
+}
+.card-v1 .version-badge { background: var(--blue-light); color: var(--blue); }
+.card-v2 .version-badge { background: var(--green-light); color: var(--green); }
+.card-v3 .version-badge { background: var(--orange-light); color: var(--orange); }
+
+.series-card h3 { font-size: 1rem; margin-bottom: 0.5rem; }
+.series-card p { font-size: 0.85rem; }
+.card-footer { margin-top: 1.25rem; font-size: 0.8rem; font-weight: 600; color: var(--card-color, var(--blue)); display: flex; align-items: center; gap: 0.3rem; }
+
+/* ===================== GENERALIZATION GRIDS ===================== */
+.gen-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.75rem; margin-top: 1rem;
+}
+.gen-item {
+  background: var(--bg-soft); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 1rem 1.1rem;
+  display: flex; align-items: flex-start; gap: 0.75rem;
+}
+.gen-icon { font-size: 1.2rem; flex-shrink: 0; margin-top: 0.1rem; }
+.gen-label { font-size: 0.88rem; font-weight: 600; }
+.gen-sub { font-size: 0.78rem; color: var(--text-muted); margin-top: 0.2rem; }
+
+/* ===================== FORMULA BOX ===================== */
+.formula-box {
+  background: var(--bg-soft); border: 1px solid var(--border);
+  border-left: 3px solid var(--blue);
+  border-radius: var(--radius); padding: 1.5rem 2rem;
+  margin: 1.5rem 0; font-size: 1.1rem; text-align: center;
+}
+.formula-caption { font-size: 0.82rem; color: var(--text-muted); margin-top: 0.75rem; text-align: left; }
+.formula-caption span { display: inline-block; margin: 0.15rem 0.5rem 0.15rem 0; }
+
+/* ===================== TIMELINE ===================== */
+.timeline { position: relative; margin-top: 1.5rem; padding-left: 1.5rem; }
+.timeline::before {
+  content: ''; position: absolute; left: 0; top: 0.5rem; bottom: 0.5rem;
+  width: 2px; background: linear-gradient(to bottom, var(--blue), var(--orange));
+}
+.tl-item { position: relative; padding: 0 0 2rem 1.5rem; }
+.tl-item::before {
+  content: ''; position: absolute; left: -0.38rem; top: 0.35rem;
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--bg); border: 2.5px solid var(--blue);
+}
+.tl-item:nth-child(2)::before { border-color: var(--green); }
+.tl-item:nth-child(3)::before { border-color: var(--orange); }
+.tl-year {
+  font-family: var(--font-mono); font-size: 0.7rem; font-weight: 500;
+  color: var(--text-muted); letter-spacing: 0.08em; margin-bottom: 0.25rem;
+}
+.tl-title { font-size: 0.95rem; font-weight: 700; margin-bottom: 0.35rem; }
+.tl-desc { font-size: 0.85rem; color: var(--text-soft); }
+
+/* ===================== PAGE HEADERS ===================== */
+.page-header {
+  padding: 4rem 0 3.5rem; position: relative; overflow: hidden;
+}
+.page-header-v1 { background: linear-gradient(160deg, #0f172a 0%, #1d3a6b 100%); }
+.page-header-v2 { background: linear-gradient(160deg, #052e16 0%, #14532d 100%); }
+.page-header-v3 { background: linear-gradient(160deg, #431407 0%, #7c2d12 100%); }
+
+.page-header .eyebrow { color: rgba(255,255,255,0.45); }
+.page-header h1 { color: #fff; font-size: clamp(1.6rem, 3vw, 2.4rem); }
+.page-header .subtitle { color: rgba(255,255,255,0.6); font-size: 0.95rem; max-width: 620px; margin: 0.85rem 0 0; line-height: 1.65; }
+
+.author-row { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 1.5rem; }
+.author-chip {
+  font-size: 0.78rem; font-weight: 500;
+  color: rgba(255,255,255,0.75); background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.12); padding: 0.25rem 0.7rem; border-radius: 100px;
+}
+
+.link-row { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.5rem; }
+.link-btn {
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  font-size: 0.8rem; font-weight: 600;
+  padding: 0.45rem 1rem; border-radius: 6px; text-decoration: none;
+  transition: all var(--transition); border: 1.5px solid rgba(255,255,255,0.25);
+  color: rgba(255,255,255,0.9); background: rgba(255,255,255,0.08);
+  cursor: pointer; font-family: var(--font);
+}
+.link-btn:hover { background: rgba(255,255,255,0.18); border-color: rgba(255,255,255,0.45); }
+
+.award-badge {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  background: linear-gradient(135deg, #d97706, #f59e0b);
+  color: #fff; font-size: 0.75rem; font-weight: 700;
+  padding: 0.35rem 0.85rem; border-radius: 100px; margin-top: 1rem;
+}
+
+/* ===================== ABSTRACT BOX ===================== */
+.abstract-box {
+  background: var(--bg-soft); border: 1px solid var(--border);
+  border-left: 3px solid var(--section-color, var(--blue));
+  border-radius: var(--radius); padding: 1.5rem 2rem;
+  margin: 1.5rem 0;
+}
+.abstract-box p { font-size: 0.93rem; line-height: 1.75; }
+
+/* ===================== CONTRIBUTION CARDS ===================== */
+.contrib-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem; margin-top: 1.5rem;
+}
+.contrib-card {
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 1.35rem;
+  transition: box-shadow var(--transition);
+}
+.contrib-card:hover { box-shadow: var(--shadow); }
+.contrib-icon { font-size: 1.4rem; margin-bottom: 0.65rem; }
+.contrib-card h3 { font-size: 0.9rem; margin-bottom: 0.4rem; }
+.contrib-card p { font-size: 0.83rem; }
+
+/* ===================== FIGURE PLACEHOLDER ===================== */
+.figure-placeholder {
+  width: 100%; aspect-ratio: 16/7;
+  background: var(--bg-muted); border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 0.5rem; margin: 1.5rem 0;
+  color: var(--text-muted); font-size: 0.8rem; font-weight: 500; text-align: center;
+  padding: 2rem;
+}
+.figure-placeholder .fig-icon { font-size: 2rem; margin-bottom: 0.25rem; }
+.figure-caption {
+  font-size: 0.8rem; color: var(--text-muted); text-align: center;
+  margin-top: -1rem; margin-bottom: 1.5rem; font-style: italic;
+}
+
+/* ===================== VIDEO PLACEHOLDERS ===================== */
+.video-section-title {
+  font-size: 1rem; font-weight: 700; margin-bottom: 0.5rem; margin-top: 2.5rem;
+}
+.video-section-title:first-child { margin-top: 0; }
+.video-sub { font-size: 0.85rem; color: var(--text-soft); margin-bottom: 1rem; }
+
+.video-grid-4col {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem;
+}
+.video-grid-2col {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem;
+}
+.video-grid-1col { display: grid; gap: 0.75rem; }
+
+.video-placeholder {
+  aspect-ratio: 16/9; border-radius: var(--radius);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 0.5rem; color: rgba(255,255,255,0.5); position: relative; overflow: hidden;
+  cursor: pointer; transition: opacity var(--transition);
+}
+.video-placeholder:hover { opacity: 0.85; }
+.vp-bg-blue { background: linear-gradient(135deg, #0f172a, #1e3a5f); }
+.vp-bg-green { background: linear-gradient(135deg, #052e16, #14532d); }
+.vp-bg-orange { background: linear-gradient(135deg, #431407, #7c2d12); }
+.vp-bg-dark { background: linear-gradient(135deg, #0f172a, #1e293b); }
+
+.play-btn {
+  width: 40px; height: 40px; border-radius: 50%;
+  background: rgba(255,255,255,0.12); border: 1.5px solid rgba(255,255,255,0.25);
+  display: flex; align-items: center; justify-content: center; font-size: 1rem;
+  transition: all var(--transition);
+}
+.video-placeholder:hover .play-btn { background: rgba(255,255,255,0.22); border-color: rgba(255,255,255,0.5); }
+.vp-label {
+  font-family: var(--font-mono); font-size: 0.65rem; letter-spacing: 0.05em;
+  text-align: center; padding: 0 0.75rem; line-height: 1.4;
+}
+.vp-tag {
+  position: absolute; top: 0.4rem; right: 0.4rem;
+  font-family: var(--font-mono); font-size: 0.55rem; letter-spacing: 0.08em;
+  background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.3);
+  padding: 0.15rem 0.4rem; border-radius: 3px;
+}
+.vp-caption {
+  position: absolute; bottom: 0; left: 0; right: 0;
+  background: rgba(0,0,0,0.45); padding: 0.4rem 0.6rem;
+  font-size: 0.65rem; font-weight: 500; line-height: 1.35; color: rgba(255,255,255,0.8);
+  text-align: center;
+}
+
+@media (max-width: 680px) {
+  .video-grid-4col { grid-template-columns: repeat(2, 1fr); }
+  .video-grid-2col { grid-template-columns: 1fr; }
+}
+
+/* ===================== CHALLENGES ===================== */
+.challenges-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1.5rem 0;
+}
+@media (max-width: 600px) { .challenges-grid { grid-template-columns: 1fr; } }
+
+.challenge-card {
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 1.35rem; position: relative; overflow: hidden;
+}
+.challenge-card::after {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+}
+.challenge-card.noise::after { background: var(--blue); }
+.challenge-card.disagree::after { background: var(--orange); }
+.challenge-card .chal-icon { font-size: 1.3rem; margin-bottom: 0.6rem; }
+.challenge-card h3 { font-size: 0.9rem; margin-bottom: 0.4rem; }
+.challenge-card p { font-size: 0.83rem; }
+
+/* ===================== ARCH COMPONENTS ===================== */
+.arch-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem; margin: 1.5rem 0;
+}
+.arch-card {
+  background: var(--bg-soft); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 1.25rem;
+}
+.arch-num {
+  font-family: var(--font-mono); font-size: 0.65rem; font-weight: 700;
+  background: var(--blue); color: #fff;
+  padding: 0.15rem 0.45rem; border-radius: 4px; display: inline-block; margin-bottom: 0.65rem;
+}
+.arch-card.v2 .arch-num { background: var(--green); }
+.arch-card.v3 .arch-num { background: var(--orange); }
+.arch-card h3 { font-size: 0.88rem; margin-bottom: 0.4rem; }
+.arch-card p { font-size: 0.82rem; }
+
+/* ===================== PUBLICATIONS PAGE ===================== */
+.pub-list { display: flex; flex-direction: column; gap: 1rem; margin-top: 1.5rem; }
+.pub-item {
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: 1.5rem 1.75rem; transition: box-shadow var(--transition);
+  display: flex; gap: 1.25rem; align-items: flex-start;
+}
+.pub-item:hover { box-shadow: var(--shadow); }
+.pub-year {
+  font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700;
+  color: var(--text-muted); background: var(--bg-muted);
+  padding: 0.3rem 0.6rem; border-radius: 5px; flex-shrink: 0; margin-top: 0.2rem;
+  letter-spacing: 0.06em;
+}
+.pub-body { flex: 1; }
+.pub-title { font-size: 1rem; font-weight: 700; line-height: 1.35; margin-bottom: 0.35rem; }
+.pub-authors { font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.5rem; }
+.pub-venue { font-size: 0.8rem; color: var(--text-muted); font-style: italic; margin-bottom: 0.75rem; }
+.pub-links { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.pub-link {
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  padding: 0.25rem 0.65rem; border-radius: 5px; text-decoration: none;
+  transition: all var(--transition);
+}
+.pub-link.arxiv { background: #fff3ed; color: var(--orange); }
+.pub-link.arxiv:hover { background: var(--orange); color: #fff; }
+.pub-link.code { background: var(--bg-muted); color: var(--text-soft); }
+.pub-link.code:hover { background: var(--text); color: #fff; }
+.pub-link.page { background: var(--blue-light); color: var(--blue); }
+.pub-link.page:hover { background: var(--blue); color: #fff; }
+
+/* BibTeX */
+.bibtex-block {
+  background: #0f172a; border-radius: var(--radius-lg);
+  padding: 1.5rem; margin-top: 1rem; overflow-x: auto;
+}
+.bibtex-block pre {
+  font-family: var(--font-mono); font-size: 0.78rem; line-height: 1.65;
+  color: #94a3b8; white-space: pre;
+}
+.bt-at { color: #f472b6; } .bt-name { color: #60a5fa; }
+.bt-key { color: #86efac; } .bt-val { color: #fcd34d; }
+.bt-brace { color: #94a3b8; }
+
+/* ===================== ABOUT PAGE ===================== */
+.team-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 1rem; margin-top: 1.5rem;
+}
+.team-card {
+  text-align: center; padding: 1.35rem 1rem;
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); transition: box-shadow var(--transition);
+}
+.team-card:hover { box-shadow: var(--shadow); }
+.team-avatar {
+  width: 64px; height: 64px; border-radius: 50%;
+  background: linear-gradient(135deg, var(--blue-light), var(--blue));
+  margin: 0 auto 0.85rem;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.25rem; font-weight: 800; color: var(--blue);
+}
+.team-card .name { font-size: 0.85rem; font-weight: 700; margin-bottom: 0.2rem; }
+.team-card .role { font-size: 0.75rem; color: var(--text-muted); }
+
+.affil-list { display: flex; flex-direction: column; gap: 0.6rem; margin-top: 1.5rem; }
+.affil-row {
+  display: flex; align-items: flex-start; gap: 1rem;
+  padding: 0.9rem 1.25rem; background: var(--bg);
+  border: 1px solid var(--border); border-radius: var(--radius);
+}
+.affil-num {
+  font-family: var(--font-mono); font-size: 0.68rem; font-weight: 700;
+  background: var(--blue); color: #fff; padding: 0.15rem 0.45rem;
+  border-radius: 4px; flex-shrink: 0; margin-top: 0.1rem;
+}
+.affil-name { font-size: 0.9rem; font-weight: 600; }
+.affil-dept { font-size: 0.8rem; color: var(--text-muted); }
+
+/* ===================== TWO COLUMN LAYOUT ===================== */
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; align-items: start; }
+@media (max-width: 700px) { .two-col { grid-template-columns: 1fr; gap: 2rem; } }
+
+/* ===================== FOOTER ===================== */
+footer {
+  background: #0f172a; color: rgba(255,255,255,0.4);
+  padding: 2rem; font-size: 0.8rem; text-align: center;
+}
+footer a { color: rgba(255,255,255,0.5); text-decoration: none; }
+footer a:hover { color: #fff; }
+.footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem 1.75rem; margin-bottom: 0.75rem; }
+
+/* ===================== RESPONSIVE NAV ===================== */
+@media (max-width: 720px) {
+  .nav-btn, .nav-dropdown-btn { font-size: 0.74rem; padding: 0.35rem 0.55rem; }
+  .pub-item { flex-direction: column; }
+}
+
+/* ===================== MISC ===================== */
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+
+a { color: inherit; }
+</style>
+</head>
+<body>
+
+<!-- ================================================================
+     NAVIGATION
+     ================================================================ -->
+<nav>
+  <span class="nav-brand" onclick="showPage('home')">
+    <span class="nav-brand-dot"></span>Robot Trajectron
+  </span>
+  <div class="nav-links">
+    <button class="nav-btn active" onclick="showPage('home')" id="nav-home">Home</button>
+
+    <div class="nav-dropdown" id="nav-models-wrapper">
+      <button class="nav-dropdown-btn" id="nav-models">
+        Models <span class="caret"></span>
+      </button>
+      <div class="dropdown-menu">
+        <button class="dropdown-item item-v1" onclick="showPage('rt')" id="nav-rt">
+          <span class="item-badge">V1</span> Robot Trajectron
+        </button>
+        <button class="dropdown-item item-v2" onclick="showPage('rtv2')" id="nav-rtv2">
+          <span class="item-badge">V2</span> RT-V2
+        </button>
+        <button class="dropdown-item item-v3" onclick="showPage('rtv3')" id="nav-rtv3">
+          <span class="item-badge">V3</span> RT-V3
+        </button>
+      </div>
+    </div>
+
+
+    <button class="nav-btn" onclick="showPage('publication')" id="nav-publication">Publications</button>
+    <button class="nav-btn" onclick="showPage('about')" id="nav-about">About</button>
+  </div>
+</nav>
+
+<!-- ================================================================
+     PAGE: HOME
+     ================================================================ -->
+<div class="page active" id="page-home">
+
+  <!-- Hero -->
+  <div class="home-hero">
+    <div class="container">
+      <span class="eyebrow">KU Leuven · Robotics Research Group</span>
+      <h1>Robot Trajectron:<br>Probabilistic Shared Control Framework</h1>
+      <p class="hero-sub">A series of probabilistic frameworks for shared-control robotics — from tabletop grasping to navigation and full SE(3) grasping — combining trajectory prediction, imitation learning, and Bayesian inference to assist users with diverse abilities.</p>
+      <div class="hero-tags">
+        <span class="hero-tag">Assistive Robotics</span>
+        <span class="hero-tag">Neurobotics</span>
+        <span class="hero-tag">Brain-Machine Interface</span>
+        <span class="hero-tag">Generative Models</span>
+        <span class="hero-tag">Bayesian Inference</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mission -->
+  <section>
+    <div class="container">
+      <span class="eyebrow">Mission</span>
+      <h2>Assistive shared control for diverse user interfaces and different tasks</h2>
+      <p>This research aims to address a critical gap in assistive robotics: how can users with physical disabilities — who rely on noisy, low-bandwidth interfaces such as chin joysticks or neural implants — effectively control high-DoF robotic systems?</p>
+      <p>The Robot Trajectron series develops probabilistic shared-control frameworks that infer user intent from motion history and contextual cues, providing intelligent assistance that reduces cognitive and physical workload without removing user agency.</p>
+      <p>Applications span robotic wheelchairs, assistive manipulators, brain-computer interface (BCI) controlled robots, and general teleoperation for subsea maintenance, surgery, and industrial tasks.</p>
+    </div>
+  </section>
+
+  <!-- Model Principles -->
+  <section style="background:var(--bg-soft);">
+    <div class="container">
+      <span class="eyebrow">Model Principles</span>
+      <h2>Unified probabilistic formulation</h2>
+      <p>Robot Trajectron series realize shared control through posterior estimation of a probabilistic model:</p>
+
+      <div class="formula-box">
+        $p(i \mid u, c) \;\propto\; p(u \mid i)\; p(i \mid c)$
+        <div class="formula-caption">
+          where &nbsp;<span>$i$ — user intent,</span><span>$u$ — user command,</span><span>$c$ — context (environment state, task goal).</span>
+        </div>
+      </div>
+
+      <div class="two-col" style="margin-top:2.5rem;">
+        <div>
+          <h3>Task Generalization</h3>
+          <p>The framework scales across different manipulation and navigation tasks:</p>
+          <div class="gen-grid" style="grid-template-columns:1fr;">
+            <div class="gen-item">
+              <span class="gen-icon">🦾</span>
+              <div><div class="gen-label">3D Tabletop Grasping</div><div class="gen-sub">RT (V1) — ICRA 2024</div></div>
+            </div>
+            <div class="gen-item">
+              <span class="gen-icon">🧭</span>
+              <div><div class="gen-label">2D Navigation</div><div class="gen-sub">RT-V2 — Journal 2025</div></div>
+            </div>
+            <div class="gen-item">
+              <span class="gen-icon">🤖</span>
+              <div><div class="gen-label">SE(3) Grasping</div><div class="gen-sub">RT-V3 — In Preparation 2026</div></div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <h3>Interface Generalization</h3>
+          <p>Validated across a wide range of human-robot interfaces:</p>
+          <div class="gen-grid" style="grid-template-columns:1fr;">
+            <div class="gen-item">
+              <span class="gen-icon">⌨️</span>
+              <div><div class="gen-label">Keyboard Control</div><div class="gen-sub">Standard discrete input</div></div>
+            </div>
+            <div class="gen-item">
+              <span class="gen-icon">🕹️</span>
+              <div><div class="gen-label">Joystick Control</div><div class="gen-sub">Continuous analog input</div></div>
+            </div>
+            <div class="gen-item">
+              <span class="gen-icon">🧠</span>
+              <div><div class="gen-label">Brain-Machine Interfaces</div><div class="gen-sub">Neural implants, non-human primate validated</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Series Cards -->
+  <!-- <section>
+    <div class="container">
+      <span class="eyebrow">Paper Series</span>
+      <h2>Three works, one vision</h2>
+      <div class="series-grid">
+        <div class="series-card card-v1" onclick="showPage('rt')">
+          <span class="version-badge">V1 · ICRA 2024</span>
+          <h3>Robot Trajectron</h3>
+          <p>Trajectory prediction-based shared control for robotic arm manipulation. Introduces dynamics-aware intent estimation and Artificial Potential Field-based assistance.</p>
+          <div class="card-footer">Explore RT-V1 →</div>
+        </div>
+        <div class="series-card card-v2" onclick="showPage('rtv2')">
+          <span class="version-badge">V2 · Journal 2025</span>
+          <h3>Robot Trajectron V2</h3>
+          <p>Extends RT to 2D navigation with a full Bayesian prior-posterior framework, imagined rollout RL, and validated on non-human primates via neural implants.</p>
+          <div class="card-footer">Explore RT-V2 →</div>
+        </div>
+        <div class="series-card card-v3" onclick="showPage('rtv3')">
+          <span class="version-badge">V3 · 2026</span>
+          <h3>Robot Trajectron V3</h3>
+          <p>Lifts shared control to SE(3) with transformer-based encoding of point clouds and grasp poses, and a factorized translation-conditioned rotation distribution.</p>
+          <div class="card-footer">Explore RT-V3 →</div>
+        </div>
+      </div>
+    </div>
+  </section> -->
+
+  <!-- Timeline -->
+  <section style="background:var(--bg-soft);">
+    <div class="container">
+      <span class="eyebrow">Evolution</span>
+      <h2>From tabletop grasping → 2D navigation → SE(3) grasping</h2>
+      <div class="timeline">
+        <div class="tl-item">
+          <div class="tl-year">2024 · ICRA</div>
+          <div class="tl-title">Robot Trajectron (V1)</div>
+          <div class="tl-desc">First work in the series. Dynamics-aware trajectory prediction in 3D translational space. Shared control via Artificial Potential Fields. Outperforms MaxEnt IOC in intent estimation and handling intent changes.</div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-year">2025 · Journal (Under Review)</div>
+          <div class="tl-title">Robot Trajectron V2</div>
+          <div class="tl-desc">Extends to 2D navigation. Adds contextual occupancy map encoding, Imagined Rollout RL to address causal confusion, sampling-based safe control, and Bayesian posterior inference over user commands. Validated with BMI on non-human primates.</div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-year">2026 · In Preparation</div>
+          <div class="tl-title">Robot Trajectron V3</div>
+          <div class="tl-desc">Extends to full SE(3) robotic grasping. Transformer-based encoding of point clouds and candidate grasp poses. Factorized translational and rotation-conditioned distributions. Asynchronous shared control mechanism to reduce cognitive load.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="footer-links">
+      <a onclick="showPage('rt')">RT</a>
+      <a onclick="showPage('rtv2')">RT-V2</a>
+      <a onclick="showPage('rtv3')">RT-V3</a>
+      <a onclick="showPage('publication')">Publications</a>
+      <a onclick="showPage('about')">About</a>
+    </div>
+    © 2025 Robot Trajectron · KU Leuven Robotics Research Group
+  </footer>
+</div>
+
+<!-- ================================================================
+     PAGE: RT (V1)
+     ================================================================ -->
+<div class="page" id="page-rt" style="--section-color: var(--blue);">
+
+  <div class="page-header page-header-v1">
+    <div class="container">
+      <span class="eyebrow">V1 · ICRA 2024 · arXiv:2402.02499</span>
+      <h1>Robot Trajectron: Trajectory Prediction-based Shared Control for Robot Manipulation</h1>
+      <div class="author-row">
+        <span class="author-chip">Pinhao Song</span>
+        <span class="author-chip">Pengteng Li</span>
+        <span class="author-chip">Erwin Aertbelien</span>
+        <span class="author-chip">Renaud Detry</span>
+      </div>
+      <div class="link-row">
+        <a class="link-btn" href="https://arxiv.org/abs/2402.02499" target="_blank">📄 arXiv</a>
+        <a class="link-btn" href="https://github.com/mousecpn/Robot-Trajectron" target="_blank">💻 Code</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Abstract -->
+  <section>
+    <div class="container">
+      <span class="eyebrow">Abstract</span>
+      <h2>Overview</h2>
+      <div class="abstract-box">
+        <p>We address the problem of (a) predicting the trajectory of an arm reaching motion based on a few seconds of the motion's onset, and (b) leveraging this predictor to facilitate shared-control manipulation tasks, easing the cognitive load of the operator by assisting them in their anticipated direction of motion. Our novel intent estimator, the <strong>Robot Trajectron (RT)</strong>, produces a probabilistic representation of the robot's anticipated trajectory based on its recent position, velocity, and acceleration history. Taking arm dynamics into account allows RT to capture the operator's intent better than other state-of-the-art models that only use the arm's position, making it particularly well-suited to assist in tasks where the operator's intent is susceptible to change.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Contributions -->
+  <section style="background:var(--bg-soft);">
+    <div class="container">
+      <span class="eyebrow">Contributions</span>
+      <h2>Key innovations</h2>
+      <div class="contrib-grid">
+        <div class="contrib-card">
+          <div class="contrib-icon">🔮</div>
+          <h3>Dynamics-aware Intent Estimation</h3>
+          <p>Unlike prior methods that use only arm positions, RT incorporates position, velocity, and acceleration, enabling early and robust intent inference even for noisy trajectories.</p>
+        </div>
+        <div class="contrib-card">
+          <div class="contrib-icon">🗺️</div>
+          <h3>Table-plane Target Mapping</h3>
+          <p>Predicted 3D velocity GMMs are projected onto the table plane, producing a 2D probability map over potential grasp targets. The most likely goal updates continuously.</p>
+        </div>
+        <div class="contrib-card">
+          <div class="contrib-icon">⚡</div>
+          <h3>Agreement-based Shared Control</h3>
+          <p>Combines Goal Attraction Field (GAF) and Trajectory Following Field (TFF) via an agreement mechanism that gives the user full override ability when their intent conflicts with the AI.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Architecture -->
+  <section>
+    <div class="container">
+      <span class="eyebrow">Architecture</span>
+      <h2>Model framework</h2>
+      <figure>
+        <img src="static/images/rt/RT.png" alt="RT Pipeline" style="max-width:100%;height:auto;">
+      </figure>
+      <p>RT follows a Conditional Variational Autoencoder (CVAE) architecture. The past encoder processes position, velocity, and acceleration history via LSTM. A latent variable <em>r</em> captures the multi-modal nature of future trajectories. The decoder generates Gaussian Mixture Model (GMM) parameters for future velocities at each timestep.</p>
+      <figure>
+        <img src="static/images/rt/rt_pipeline.png" alt="RT Pipeline" style="max-width:100%;height:auto;">
+      </figure>
+      <p>RT blends the user command via Goal Attraction Field (GAF) and Trajectory Following Field (TFF) with an agreement mechanism that gives the user full override ability when their intent conflicts with the AI.</p>
+
+      <!-- <p class="figure-caption">Figure: RT CVAE architecture with dynamics-aware past encoder and GMM-based future decoder.</p> -->
+
+    </div>
+  </section>
+
+  <!-- Demonstration -->
+  <section style="background:var(--bg-soft);">
+    <div class="container">
+      <span class="eyebrow">Demonstrations</span>
+      <h2>Videos</h2>
+      <div class="video-grid-1col" style="max-width:640px;">
+        <div class="video-placeholder vp-bg-blue">
+            <video controls style="width:100%;border-radius:8px;">
+              <source src="static/videos/rt/rt_demo.mp4" type="video/mp4">
+              Your browser does not support the video tag.
+            </video>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="footer-links">
+      <a onclick="showPage('home')">Home</a>
+      <a onclick="showPage('rtv2')">RT-V2 →</a>
+    </div>
+    © 2025 Robot Trajectron · KU Leuven
+  </footer>
+</div>
+
+<!-- ================================================================
+     PAGE: RT-V2
+     ================================================================ -->
+<div class="page" id="page-rtv2" style="--section-color: var(--green);">
+
+  <div class="page-header page-header-v2">
+    <div class="container">
+      <span class="eyebrow">V2 · Journal 2025 · arXiv:2509.19954</span>
+      <h1>Robot Trajectron V2: A Probabilistic Shared Control Framework for Navigation</h1>
+      <div class="author-row">
+        <span class="author-chip">Pinhao Song</span>
+        <span class="author-chip">Yurui Du</span>
+        <span class="author-chip">Ophelie Saussus</span>
+        <span class="author-chip">Sofie De Schrijver</span>
+        <span class="author-chip">Irene Caprara</span>
+        <span class="author-chip">Peter Janssen</span>
+        <span class="author-chip">Renaud Detry</span>
+      </div>
+      <div class="award-badge">🏆 IROS 2025 SASA Best Poster — 3rd Place</div>
+      <div class="link-row">
+        <a class="link-btn" href="https://arxiv.org/abs/2509.19954" target="_blank">📄 arXiv</a>
+        <a class="link-btn" href="https://github.com/mousecpn/Robot-TrajectronV2" target="_blank">💻 Code</a>
+        <a class="link-btn" href="https://mousecpn.github.io/RTV2_page/" target="_blank">🌐 Project Page</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Abstract -->
+  <section>
+    <div class="container">
+      <span class="eyebrow">Abstract</span>
+      <h2>Overview</h2>
+      <div class="abstract-box" style="border-left-color: var(--green);">
+        <p>We propose a probabilistic shared-control solution for navigation, called <strong>Robot Trajectron V2 (RT-V2)</strong>, that enables accurate intent prediction and safe, effective assistance in human–robot interaction. RT-V2 jointly models a user's long-term behavioral patterns and their noisy, low-dimensional control signals by combining a prior intent model with a posterior update that accounts for real-time user input and environmental context. The prior captures the multimodal and history-dependent nature of user intent using recurrent neural networks and conditional variational autoencoders, while the posterior integrates this with uncertain user commands to infer desired actions. Validated across human keyboard experiments and brain-machine interface experiments with non-human primates.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Challenges -->
+  <section style="background:var(--bg-soft);">
+    <div class="container">
+      <span class="eyebrow">Challenges</span>
+      <h2>Two core dilemmas</h2>
+      <p>Shared control must resolve two competing tensions that existing methods fail to fully address:</p>
+      <div class="challenges-grid">
+        <div class="challenge-card noise">
+          <div class="chal-icon">⚖️</div>
+          <h3>Action-Noise Dilemma</h3>
+          <p>The controller must execute the user's intended actions while filtering interface noise. But noise and genuine intent changes look the same from the outside. Over-filtering suppresses intent; under-filtering fails to assist.</p>
+        </div>
+        <div class="challenge-card disagree">
+          <div class="chal-icon">🔀</div>
+          <h3>Disagreement Dilemma</h3>
+          <p>Linearly blending a safe user command with a safe controller command can produce an unsafe result. When navigating around an obstacle, the blend of "go left" and "go right" may collide with the obstacle.</p>
+        </div>
+      </div>
+
+      <img src="static/images/rtv2/dilemmas.png" alt="Dilemmas Illustration" style="max-width:100%;height:auto;margin-top:1.5rem;border-radius:8px;">
+
+    </div>
+  </section>
+
+  <!-- Architecture -->
+  <section>
+    <div class="container">
+      <span class="eyebrow">Architecture</span>
+      <h2>Four-component framework</h2>
+      <div class="arch-grid">
+        <div class="arch-card v2">
+          <div class="arch-num">01</div>
+          <h3>Imitation Learning Prior</h3>
+          <p>A twin policy trained on successful trajectories via CVAE-LSTM captures the non-Markovian, multi-modal nature of human navigation intent. Encodes both dynamics and context (occupancy map with goals and obstacles).</p>
+        </div>
+        <div class="arch-card v2">
+          <div class="arch-num">02</div>
+          <h3>Imagined Rollout RL</h3>
+          <p>To address causal confusion in imitation learning, RT-V2 simulates future interactions using an approximate dynamics model and receives reward signals (+1 for goal, −1 for collision) via an Actor-Critic framework with maximum entropy regularization.</p>
+        </div>
+        <div class="arch-card v2">
+          <div class="arch-num">03</div>
+          <h3>Bayesian Posterior Inference</h3>
+          <p>At each timestep, the current user command (noisy input) is incorporated via Bayes' rule. The posterior blends prior intent prediction with a Gaussian likelihood model for the user interface's noise characteristics.</p>
+        </div>
+        <div class="arch-card v2">
+          <div class="arch-num">04</div>
+          <h3>Sampling-based Safe Control</h3>
+          <p>Inspired by MPPI, RT-V2 samples action trajectories from the posterior and iteratively refines them using importance weighting, selecting the collision-free action sequence that maximizes the safety likelihood.</p>
+        </div>
+      </div>
+
+      <!-- <div class="figure-placeholder" style="margin-top:2rem;">
+        <div class="fig-icon">🖼️</div>
+        <strong>Architecture Figure</strong>
+        <span>Insert figure showing RT-V2 architecture — prior intent model and posterior update mechanism</span>
+      </div> -->
+      <img src="static/images/rtv2/RT-V2.png" alt="RT-V2 Architecture" style="max-width:100%;height:auto;margin-top:1.5rem;border-radius:8px;">
+
+    </div>
+  </section>
+
+  <!-- Demonstrations -->
+  <section style="background:var(--bg-soft);">
+    <div class="container">
+      <span class="eyebrow">Demonstrations</span>
+      <h2>Videos</h2>
+
+      <div class="video-section-title">Navigation in Simulation</div>
+      <p class="video-sub">8 navigation scenarios with varying obstacle layouts and goals.</p>
+      <div class="video-grid-4col">
+          <video controls style="width:100%;border-radius:8px;">
+            <source src="static/videos/rtv2/navigation/traj0.mp4" type="video/mp4">
+            Your browser does not support the video tag.
+          </video>
+          <video controls style="width:100%;border-radius:8px;">
+            <source src="static/videos/rtv2/navigation/traj1.mp4" type="video/mp4">
+            Your browser does not support the video tag.
+          </video>
+          <video controls style="width:100%;border-radius:8px;">
+            <source src="static/videos/rtv2/navigation/traj2.mp4" type="video/mp4">
+            Your browser does not support the video tag.
+          </video>
+          <video controls style="width:100%;border-radius:8px;">
+            <source src="static/videos/rtv2/navigation/traj3.mp4" type="video/mp4">
+            Your browser does not support the video tag.
+          </video>
+          <video controls style="width:100%;border-radius:8px;">
+            <source src="static/videos/rtv2/navigation/traj4.mp4" type="video/mp4">
+            Your browser does not support the video tag.
+          </video>
+          <video controls style="width:100%;border-radius:8px;">
+            <source src="static/videos/rtv2/navigation/traj5.mp4" type="video/mp4">
+            Your browser does not support the video tag.
+          </video>
+          <video controls style="width:100%;border-radius:8px;">
+            <source src="static/videos/rtv2/navigation/traj6.mp4" type="video/mp4">
+            Your browser does not support the video tag.
+          </video>
+          <video controls style="width:100%;border-radius:8px;">
+            <source src="static/videos/rtv2/navigation/traj7.mp4" type="video/mp4">
+            Your browser does not support the video tag.
+          </video>
+      </div>
+
+      <div class="video-section-title">Visualization of Trajectory Prediction</div>
+      <p class="video-sub">8 videos showing predicted trajectories evolving over time with user input.</p>
+      <div class="video-grid-4col">
+          <video controls style="width:100%;border-radius:8px;">
+            <source src="static/videos/rtv2/traj_pred/traj13.mp4" type="video/mp4">
+            Your browser does not support the video tag.
+          </video>
+          <video controls style="width:100%;border-radius:8px;">
+            <source src="static/videos/rtv2/traj_pred/traj19.mp4" type="video/mp4">
+            Your browser does not support the video tag.
+          </video>
+          <video controls style="width:100%;border-radius:8px;">
+            <source src="static/videos/rtv2/traj_pred/traj21.mp4" type="video/mp4">
+            Your browser does not support the video tag.
+          </video>
+          <video controls style="width:100%;border-radius:8px;">
+            <source src="static/videos/rtv2/traj_pred/traj37.mp4" type="video/mp4">
+            Your browser does not support the video tag.
+          </video>
+          <video controls style="width:100%;border-radius:8px;">
+            <source src="static/videos/rtv2/traj_pred/traj50.mp4" type="video/mp4">
+            Your browser does not support the video tag.
+          </video>
+          <video controls style="width:100%;border-radius:8px;">
+            <source src="static/videos/rtv2/traj_pred/traj56.mp4" type="video/mp4">
+            Your browser does not support the video tag.
+          </video>
+          <video controls style="width:100%;border-radius:8px;">
+            <source src="static/videos/rtv2/traj_pred/traj64.mp4" type="video/mp4">
+            Your browser does not support the video tag.
+          </video>
+          <video controls style="width:100%;border-radius:8px;">
+            <source src="static/videos/rtv2/traj_pred/traj85.mp4" type="video/mp4">
+            Your browser does not support the video tag.
+          </video>
+      </div>
+
+      <div class="video-section-title">Shared Control with Brain-Machine Interface</div>
+      <p class="video-sub">4 BMI experiment videos — non-human primate studies with neural implants.</p>
+      <div class="video-grid-2col">
+          <div class="columns is-centered has-text-centered">
+            <div class="column">
+                <video autoplay controls muted loop playsinline width="100%">
+                    <source src="./static/videos/rtv2/bmi/fixed_obs_direct.mp4" type="video/mp4">
+                    Your browser does not support the video tag.
+                </video>
+                <div class="video-title">
+                    Fixed obstacle avoidance with pure BMI control.
+                </div>
+            </div>
+            <div class="column">
+                <video autoplay controls muted loop playsinline width="100%">
+                    <source src="./static/videos/rtv2/bmi/fixed_obs_RT.mp4" type="video/mp4">
+                    Your browser does not support the video tag.
+                </video>
+                <div class="video-title">
+                    Fixed obstacle avoidance with RT-V2.
+                </div>
+            </div>
+          </div>
+          <div class="columns is-centered has-text-centered">
+            <div class="column">
+                <video autoplay controls muted loop playsinline width="100%">
+                    <source src="./static/videos/rtv2/bmi/appearing_obs_direct.mp4" type="video/mp4">
+                    Your browser does not support the video tag.
+                </video>
+                <div class="video-title">
+                    Appearing obstacle avoidance with pure BMI control. Note that we sometimes give trials without an obstacle to counteract bias.
+                </div>
+            </div>
+            <div class="column">
+                <video autoplay controls muted loop playsinline width="100%">
+                    <source src="./static/videos/rtv2/bmi/appearing_obs_RT.mp4" type="video/mp4">
+                    Your browser does not support the video tag.
+                </video>
+                <div class="video-title">
+                    Appearing obstacle avoidance with RT-V2.
+                </div>
+            </div>
+          </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="footer-links">
+      <a onclick="showPage('rt')">← RT-V1</a>
+      <a onclick="showPage('home')">Home</a>
+      <a onclick="showPage('rtv3')">RT-V3 →</a>
+    </div>
+    © 2025 Robot Trajectron · KU Leuven
+  </footer>
+</div>
+
+<!-- ================================================================
+     PAGE: RT-V3
+     ================================================================ -->
+<div class="page" id="page-rtv3" style="--section-color: var(--orange);">
+
+  <div class="page-header page-header-v3">
+    <div class="container">
+      <span class="eyebrow">V3 · 2026 · In Preparation</span>
+      <h1>Robot Trajectron V3: A Probabilistic Shared Control Framework for SE(3) Robotic Grasping</h1>
+      <div class="author-row">
+        <span class="author-chip">Pinhao Song</span>
+        <span class="author-chip">Zhongxi Li</span>
+        <span class="author-chip">Ze Fu</span>
+        <span class="author-chip">Federico Ulloa Rios</span>
+        <span class="author-chip">Renaud Detry</span>
+      </div>
+      <div class="link-row">
+        <a class="link-btn" href="https://arxiv.org/abs/2509.10416" target="_blank">📄 arXiv</a>
+        <a class="link-btn" href="https://mousecpn.github.io/RTV3_page/" target="_blank">🌐 Project Page</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Abstract -->
+  <section>
+    <div class="container">
+      <span class="eyebrow">Abstract</span>
+      <h2>Overview</h2>
+      <div class="abstract-box" style="border-left-color: var(--orange);">
+        <p>We address the challenge of teleoperating robotic arms for high-DoF manipulation tasks. We propose <strong>Robot Trajectron V3 (RT-V3)</strong>, a probabilistic shared control framework for SE(3) grasping. RT-V3 leverages a CVAE architecture with a transformer-based encoder to process point clouds and candidate grasp poses. The action distribution is factorized into a translational distribution and a rotation distribution conditioned on translation — explicitly modeling the user's tendency to prioritize position before orientation. Intent is inferred via Bayesian posterior estimation. Real-world studies show significant improvements in success rate, efficiency, and reduced physical and mental workload compared to baselines.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Framework -->
+  <section style="background:var(--bg-soft);">
+    <div class="container">
+      <span class="eyebrow">Framework</span>
+      <h2>Four-component design</h2>
+      <div class="arch-grid">
+        <div class="arch-card v3">
+          <div class="arch-num">01</div>
+          <h3>Transformer-based Encoding</h3>
+          <p>A transformer encoder processes the point cloud of the scene and candidate grasp poses, capturing complex spatial relationships and enabling generalization to novel objects and configurations.</p>
+        </div>
+        <div class="arch-card v3">
+          <div class="arch-num">02</div>
+          <h3>Factorized Action Distribution</h3>
+          <p>The future action distribution is factorized into a translational distribution and a rotation distribution conditioned on translation, reflecting the natural human tendency to prioritize position before orientation in grasping tasks.</p>
+        </div>
+        <div class="arch-card v3">
+          <div class="arch-num">03</div>
+          <h3>Bayesian Intent Inference</h3>
+          <p>User commands are integrated via Bayesian posterior estimation, allowing RT-V3 to adapt its assistance based on real-time user input while maintaining a probabilistic representation of intent.</p>
+        </div>
+        <div class="arch-card v3">
+          <div class="arch-num">04</div>
+          <h3>Asynchronous Shared Control</h3>
+          <p>To reduce cognitive load, RT-V3 employs an asynchronous shared control mechanism where the user can choose when to receive assistance, allowing for more intuitive and flexible interaction.</p>
+        </div>
+      </div>
+
+
+      <img src="static/images/rtv3/RTV3.png" alt="RT-V3 Architecture" style="max-width:100%;height:auto;margin-top:1.5rem;border-radius:8px;">
+    </div>
+  </section>
+
+  <!-- Demonstrations -->
+  <section>
+    <div class="container">
+      <span class="eyebrow">Demonstrations</span>
+      <h2>Videos</h2>
+
+      <div class="video-section-title">Highlight Reel</div>
+      <video controls style="width:100%;border-radius:8px;">
+        <source src="static/videos/rtv3/highlight.mp4" type="video/mp4">
+        Your browser does not support the video tag.
+      </video>
+
+      <div class="video-section-title">Trajectory Prediction Visualization</div>
+      <p class="video-sub">9 videos showing predicted trajectories for both translation and rotation.</p>
+      <div class="video-grid-4col">
+        <video controls style="width:100%;border-radius:8px;" preload="metadata">
+          <source src="static/videos/rtv3/trajpred/traj1927.mp4" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+        <video controls style="width:100%;border-radius:8px;" preload="metadata">
+          <source src="static/videos/rtv3/trajpred/traj3488.mp4" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+        <video controls style="width:100%;border-radius:8px;" preload="metadata">
+          <source src="static/videos/rtv3/trajpred/traj3492.mp4" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+        <video controls style="width:100%;border-radius:8px;" preload="metadata">
+          <source src="static/videos/rtv3/trajpred/traj4014.mp4" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+        <video controls style="width:100%;border-radius:8px;" preload="metadata">
+          <source src="static/videos/rtv3/trajpred/traj4574.mp4" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+        <video controls style="width:100%;border-radius:8px;" preload="metadata">
+          <source src="static/videos/rtv3/trajpred/traj465.mp4" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+        <video controls style="width:100%;border-radius:8px;" preload="metadata">
+          <source src="static/videos/rtv3/trajpred/traj842.mp4" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+        <video controls style="width:100%;border-radius:8px;" preload="metadata">
+          <source src="static/videos/rtv3/trajpred/traj8507.mp4" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+      </div>
+
+      <div class="video-section-title">Real-world Shared Control Grasping</div>
+      <p class="video-sub">12 real-world task videos with 21 participants.</p>
+      <div class="video-grid-4col">
+        <video controls style="width:100%;border-radius:8px;" preload="metadata">
+          <source src="static/videos/rtv3/shared/scene1_2_video.mp4" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+        <video controls style="width:100%;border-radius:8px;" preload="metadata">
+          <source src="static/videos/rtv3/shared/scene1_3_video.mp4" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+        <video controls style="width:100%;border-radius:8px;" preload="metadata">
+          <source src="static/videos/rtv3/shared/scene1_4_video.mp4" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+        <video controls style="width:100%;border-radius:8px;" preload="metadata">
+          <source src="static/videos/rtv3/shared/scene2_1_video.mp4" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+        <video controls style="width:100%;border-radius:8px;" preload="metadata">
+          <source src="static/videos/rtv3/shared/scene2_2_video.mp4" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+        <video controls style="width:100%;border-radius:8px;" preload="metadata">
+          <source src="static/videos/rtv3/shared/scene2_3_video.mp4" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+        <video controls style="width:100%;border-radius:8px;" preload="metadata">
+          <source src="static/videos/rtv3/shared/scene3_1_video.mp4" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+        <video controls style="width:100%;border-radius:8px;" preload="metadata">
+          <source src="static/videos/rtv3/shared/scene3_2_video.mp4" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+        <video controls style="width:100%;border-radius:8px;" preload="metadata">
+          <source src="static/videos/rtv3/shared/scene3_3_video.mp4" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+        <video controls style="width:100%;border-radius:8px;" preload="metadata">
+          <source src="static/videos/rtv3/shared/scene4_1_video.mp4" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+        <video controls style="width:100%;border-radius:8px;" preload="metadata">
+          <source src="static/videos/rtv3/shared/scene4_2_video.mp4" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+        <video controls style="width:100%;border-radius:8px;" preload="metadata">
+          <source src="static/videos/rtv3/shared/scene5_1_video.mp4" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+      </div>
+
+      <div class="video-section-title">Comparison with Baselines</div>
+      <video controls style="width:100%;border-radius:8px;" preload="metadata">
+        <source src="static/videos/rtv3/comparison.mp4" type="video/mp4">
+        Your browser does not support the video tag.
+      </video>
+
+      <div class="video-section-title">Failure Cases</div>
+      <video controls style="width:100%;border-radius:8px;" preload="metadata">
+        <source src="static/videos/rtv3/failure.mp4" type="video/mp4">
+        Your browser does not support the video tag.
+      </video>
+  </section>
+
+  <footer>
+    <div class="footer-links">
+      <a onclick="showPage('rtv2')">← RT-V2</a>
+      <a onclick="showPage('home')">Home</a>
+    </div>
+    © 2025 Robot Trajectron · KU Leuven
+  </footer>
+</div>
+
+<!-- ================================================================
+     PAGE: PUBLICATIONS
+     ================================================================ -->
+<div class="page" id="page-publication">
+
+  <section style="padding-top:5rem;">
+    <div class="container">
+      <span class="eyebrow">Publications</span>
+      <h2>Research output</h2>
+
+      <div class="pub-list">
+        <div class="pub-item">
+          <div class="pub-year">2024</div>
+          <div class="pub-body">
+            <div class="pub-title">Robot Trajectron: Trajectory Prediction-based Shared Control for Robot Manipulation</div>
+            <div class="pub-authors">Pinhao Song, Pengteng Li, Erwin Aertbelien, Renaud Detry</div>
+            <div class="pub-venue">IEEE International Conference on Robotics and Automation (ICRA 2024)</div>
+            <div class="pub-links">
+              <a class="pub-link arxiv" href="https://arxiv.org/abs/2402.02499" target="_blank">arXiv</a>
+              <a class="pub-link code" href="https://github.com/mousecpn/Robot-Trajectron" target="_blank">Code</a>
+            </div>
+          </div>
+        </div>
+        <div class="pub-item">
+          <div class="pub-year">2025</div>
+          <div class="pub-body">
+            <div class="pub-title">Robot Trajectron V2: A Probabilistic Shared Control Framework for Navigation</div>
+            <div class="pub-authors">Pinhao Song, Yurui Du, Sofie De Schrijver, Irene Caprara, Peter Janssen, Renaud Detry</div>
+            <div class="pub-venue">Journal (Under Review) · IROS 2025 SASA Best Poster 3rd Place</div>
+            <div class="pub-links">
+              <a class="pub-link arxiv" href="https://arxiv.org/abs/2509.19954" target="_blank">arXiv</a>
+              <a class="pub-link code" href="https://github.com/mousecpn/Robot-TrajectronV2" target="_blank">Code</a>
+              <a class="pub-link page" href="https://mousecpn.github.io/RTV2_page/" target="_blank">Page</a>
+            </div>
+          </div>
+        </div>
+        <div class="pub-item">
+          <div class="pub-year">2026</div>
+          <div class="pub-body">
+            <div class="pub-title">Robot Trajectron V3: A Probabilistic Shared Control Framework for SE(3) Robotic Grasping</div>
+            <div class="pub-authors">Pinhao Song, Zhongxi Li, Ze Fu, Federico Ulloa Rios, Renaud Detry</div>
+            <div class="pub-venue">In Preparation</div>
+            <div class="pub-links">
+              <a class="pub-link arxiv" href="https://arxiv.org/abs/2509.10416" target="_blank">arXiv</a>
+              <a class="pub-link page" href="https://mousecpn.github.io/RTV3_page/" target="_blank">Page</a>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- BibTeX -->
+  <section style="background:var(--bg-soft);">
+    <div class="container">
+      <span class="eyebrow">Citation</span>
+      <h2>BibTeX</h2>
+      <div class="bibtex-block">
+        <pre><span class="bt-at">@inproceedings</span><span class="bt-brace">{</span><span class="bt-name">song2024robottrajectron</span><span class="bt-brace">,</span>
+  <span class="bt-key">title</span>     = <span class="bt-brace">{</span><span class="bt-val">Robot Trajectron: Trajectory Prediction-based Shared Control for Robot Manipulation</span><span class="bt-brace">},</span>
+  <span class="bt-key">author</span>    = <span class="bt-brace">{</span><span class="bt-val">Song, Pinhao and Li, Pengteng and Aertbelien, Erwin and Detry, Renaud</span><span class="bt-brace">},</span>
+  <span class="bt-key">booktitle</span> = <span class="bt-brace">{</span><span class="bt-val">IEEE International Conference on Robotics and Automation (ICRA)</span><span class="bt-brace">},</span>
+  <span class="bt-key">year</span>      = <span class="bt-brace">{</span><span class="bt-val">2024</span><span class="bt-brace">}</span>
+<span class="bt-brace">}</span>
+
+<span class="bt-at">@article</span><span class="bt-brace">{</span><span class="bt-name">song2025robottrajectronv2</span><span class="bt-brace">,</span>
+  <span class="bt-key">title</span>     = <span class="bt-brace">{</span><span class="bt-val">Robot Trajectron V2: A Probabilistic Shared Control Framework for Navigation</span><span class="bt-brace">},</span>
+  <span class="bt-key">author</span>    = <span class="bt-brace">{</span><span class="bt-val">Song, Pinhao and Du, Yurui and De Schrijver, Sofie and Caprara, Irene and Janssen, Peter and Detry, Renaud</span><span class="bt-brace">},</span>
+  <span class="bt-key">journal</span>   = <span class="bt-brace">{</span><span class="bt-val">arXiv preprint arXiv:2509.19954</span><span class="bt-brace">},</span>
+  <span class="bt-key">year</span>      = <span class="bt-brace">{</span><span class="bt-val">2025</span><span class="bt-brace">}</span>
+<span class="bt-brace">}</span>
+
+<span class="bt-at">@article</span><span class="bt-brace">{</span><span class="bt-name">song2026robottrajectronv3</span><span class="bt-brace">,</span>
+  <span class="bt-key">title</span>     = <span class="bt-brace">{</span><span class="bt-val">Robot Trajectron V3: A Probabilistic Shared Control Framework for SE(3) Robotic Grasping</span><span class="bt-brace">},</span>
+  <span class="bt-key">author</span>    = <span class="bt-brace">{</span><span class="bt-val">Song, Pinhao and Li, Zhongxi and Fu, Ze and Rios, Federico Ulloa and Detry, Renaud</span><span class="bt-brace">},</span>
+  <span class="bt-key">year</span>      = <span class="bt-brace">{</span><span class="bt-val">2026</span><span class="bt-brace">},</span>
+  <span class="bt-key">note</span>      = <span class="bt-brace">{</span><span class="bt-val">In preparation</span><span class="bt-brace">}</span>
+<span class="bt-brace">}</span></pre>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="footer-links">
+      <a onclick="showPage('home')">Home</a>
+      <a onclick="showPage('about')">About</a>
+    </div>
+    © 2025 Robot Trajectron · KU Leuven
+  </footer>
+</div>
+
+<!-- ================================================================
+     PAGE: ABOUT
+     ================================================================ -->
+<div class="page" id="page-about">
+
+  <section style="padding-top:5rem;">
+    <div class="container">
+      <span class="eyebrow">About</span>
+      <h2>Team</h2>
+      <div class="team-grid">
+        <div class="team-card">
+          <div class="team-avatar">PS</div>
+          <div class="name">Pinhao Song</div>
+          <div class="role">PhD Researcher · KU Leuven</div>
+        </div>
+        <div class="team-card">
+          <div class="team-avatar">PL</div>
+          <div class="name">Pengteng Li</div>
+          <div class="role">PhD Researcher · HKUST</div>
+        </div>
+        <div class="team-card">
+          <div class="team-avatar">ZL</div>
+          <div class="name">Zhongxi Li</div>
+          <div class="role">PhD Researcher · KU Leuven</div>
+        </div>
+        <div class="team-card">
+          <div class="team-avatar">SD</div>
+          <div class="name">Sofie De Schrijver</div>
+          <div class="role">PhD Researcher · University of Washington</div>
+        </div>
+        <div class="team-card">
+          <div class="team-avatar">OS</div>
+          <div class="name">Ophelie Sofie</div>
+          <div class="role">PhD Researcher · KU Leuven</div>
+        </div>
+        <div class="team-card">
+          <div class="team-avatar">IC</div>
+          <div class="name">Irene Caprara</div>
+          <div class="role">PhD Researcher · KU Leuven</div>
+        </div>
+        <div class="team-card">
+          <div class="team-avatar">ZF</div>
+          <div class="name">Ze Fu</div>
+          <div class="role">PhD Researcher · KU Leuven</div>
+        </div>
+        <div class="team-card">
+          <div class="team-avatar">FU</div>
+          <div class="name">Federico Ulloa Rios</div>
+          <div class="role">PhD Researcher · KU Leuven</div>
+        </div>
+        <div class="team-card">
+          <div class="team-avatar">PJ</div>
+          <div class="name">Peter Janssen</div>
+          <div class="role">Professor · KU Leuven</div>
+        </div>
+        <div class="team-card">
+          <div class="team-avatar">EA</div>
+          <div class="name">Erwin Aertbelien</div>
+          <div class="role">Research Expert · KU Leuven</div>
+        </div>
+        <div class="team-card">
+          <div class="team-avatar">RD</div>
+          <div class="name">Renaud Detry</div>
+          <div class="role">Associate Professor · KU Leuven</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+        
+  <section style="background:var(--bg-soft);">
+    <div class="container">
+      <span class="eyebrow">Institutions</span>
+      <h2>Affiliations</h2>
+      <div class="affil-list">
+        <div class="affil-row">
+          <span class="affil-num">1</span>
+          <div>
+            <div class="affil-name">KU Leuven — Mechanical Engineering</div>
+            <div class="affil-dept">Robotics, Automation and Mechatronics</div>
+          </div>
+        </div>
+        <div class="affil-row">
+          <span class="affil-num">2</span>
+          <div>
+            <div class="affil-name">KU Leuven — Electrical Engineering</div>
+            <div class="affil-dept">Processing Speech and Images</div>
+          </div>
+        </div>
+        <div class="affil-row">
+          <span class="affil-num">3</span>
+          <div>
+            <div class="affil-name">KU Leuven — Neurosciences</div>
+            <div class="affil-dept">Neuro- and Psychophysiology</div>
+          </div>
+        </div>
+        <div class="affil-row">
+          <span class="affil-num">4</span>
+          <div>
+            <div class="affil-name">University of Washington</div>
+            <div class="affil-dept">Electrical & Computer Engineering</div>
+          </div>
+        </div>
+        <div class="affil-row">
+          <span class="affil-num">5</span>
+          <div>
+            <div class="affil-name">Shenzhen University</div>
+            <div class="affil-dept">Computer Science & Software Engineering</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="footer-links">
+      <a onclick="showPage('home')">Home</a>
+      <a onclick="showPage('publication')">Publications</a>
+    </div>
+    © 2025 Robot Trajectron · KU Leuven
+  </footer>
+</div>
+
+<!-- ================================================================
+     JS ROUTER
+     ================================================================ -->
+<script>
+  const modelPages = ['rt', 'rtv2', 'rtv3'];
+
+  function showPage(id) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.dropdown-item').forEach(b => b.classList.remove('active'));
+    document.getElementById('nav-models').classList.remove('active');
+
+    document.getElementById('page-' + id).classList.add('active');
+
+    if (modelPages.includes(id)) {
+      document.getElementById('nav-models').classList.add('active');
+      document.getElementById('nav-' + id).classList.add('active');
+    } else {
+      document.getElementById('nav-' + id).classList.add('active');
+    }
+
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.location.hash = (id === 'home') ? '' : id;
+  }
+
+  function routeFromHash() {
+    const hash = window.location.hash.replace('#', '') || 'home';
+    const valid = ['home','rt','rtv2','rtv3','publication','about'];
+    if (valid.includes(hash)) showPage(hash);
+  }
+
+  window.addEventListener('hashchange', routeFromHash);
+  routeFromHash();
+</script>
+</body>
+</html>
